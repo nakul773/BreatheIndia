@@ -43,6 +43,7 @@ export default function Map() {
 
   const [stationAqiMap, setStationAqiMap] = useState({});
   const [fetchingStations, setFetchingStations] = useState(false);
+  const [mapRateLimitMsg, setMapRateLimitMsg] = useState(null);
   const [selectedStation, setSelectedStation] = useState(allStations[0]);
   const [mapCenter, setMapCenter] = useState(location.lat ? [location.lat, location.lon] : [28.6139, 77.2090]);
   const [mapZoom, setMapZoom] = useState(11);
@@ -61,57 +62,77 @@ export default function Map() {
     }
   }, [location.lat, location.lon]);
 
-  // Fetch real AQI readings for stations in the current view/state
-  const fetchStationData = async () => {
-    setFetchingStations(true);
-    try {
-      // Query stations in batches or currently filtered stations
-      const targetStations = stations.slice(0, 20); // fetch up to 20 active stations concurrently
-      const promises = targetStations.map(async (st) => {
-        try {
-          const res = await fetch(`${API_BASE}/api/air-quality?lat=${st.lat}&lon=${st.lon}`);
-          if (!res.ok) return { id: st.id, error: `HTTP ${res.status}` };
-          const data = await res.json();
-          const lastIndex = data.hourly?.time?.length ? data.hourly.time.length - 1 : -1;
-          const aqi = lastIndex >= 0 ? data.hourly?.us_aqi?.[lastIndex] : null;
-          const pm25 = lastIndex >= 0 ? data.hourly?.pm2_5?.[lastIndex] : null;
-          const pm10 = lastIndex >= 0 ? data.hourly?.pm10?.[lastIndex] : null;
-          const no2 = lastIndex >= 0 ? data.hourly?.nitrogen_dioxide?.[lastIndex] : null;
-          const so2 = lastIndex >= 0 ? data.hourly?.sulphur_dioxide?.[lastIndex] : null;
-          const o3 = lastIndex >= 0 ? data.hourly?.ozone?.[lastIndex] : null;
-          const co = lastIndex >= 0 ? data.hourly?.carbon_monoxide?.[lastIndex] : null;
+  // Fetch real AQI readings for stations in the current view/state using throttled batching & 10-min client cache
+  const fetchStationData = async (forceRefresh = false) => {
+    const STATION_CACHE_TTL_MS = 10 * 60 * 1000;
+    const now = Date.now();
+    const targetStations = stations.slice(0, 20);
+    const stationsToFetch = forceRefresh
+      ? targetStations
+      : targetStations.filter((st) => {
+          const cached = stationAqiMap[st.id];
+          return !cached || cached.error || now - (cached.fetchedAtClient || 0) > STATION_CACHE_TTL_MS;
+        });
 
-          return {
-            id: st.id,
-            aqi,
-            pm25,
-            pm10,
-            no2,
-            so2,
-            o3,
-            co,
-            time: lastIndex >= 0 ? data.hourly?.time?.[lastIndex] : null,
-          };
-        } catch (e) {
-          return { id: st.id, error: e.message };
-        }
+    if (stationsToFetch.length === 0) return;
+
+    setFetchingStations(true);
+    setMapRateLimitMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/air-quality/batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stations: stationsToFetch.map((s) => ({ id: s.id, lat: s.lat, lon: s.lon })),
+        }),
       });
 
-      const results = await Promise.all(promises);
+      const batchPayload = await res.json().catch(() => ({}));
+      if (res.status === 429 || batchPayload.rateLimited) {
+        const waitSec = batchPayload.retryAfterSeconds;
+        setMapRateLimitMsg(
+          waitSec
+            ? `Open-Meteo rate limit reached. Please retry in ~${waitSec}s.`
+            : 'Open-Meteo rate limit reached. Showing any cached readings.'
+        );
+      }
+
+      const resultsObj = batchPayload.results || {};
       const newMap = { ...stationAqiMap };
-      results.forEach((r) => {
-        newMap[r.id] = r;
+      stationsToFetch.forEach((st) => {
+        const data = resultsObj[st.id];
+        if (!data || data.error) {
+          if (!newMap[st.id] || newMap[st.id].aqi == null) {
+            newMap[st.id] = { id: st.id, error: data?.error || 'Unavailable' };
+          }
+          return;
+        }
+        const lastIndex = data.hourly?.time?.length ? data.hourly.time.length - 1 : -1;
+        newMap[st.id] = {
+          id: st.id,
+          aqi: lastIndex >= 0 ? data.hourly?.us_aqi?.[lastIndex] : null,
+          pm25: lastIndex >= 0 ? data.hourly?.pm2_5?.[lastIndex] : null,
+          pm10: lastIndex >= 0 ? data.hourly?.pm10?.[lastIndex] : null,
+          no2: lastIndex >= 0 ? data.hourly?.nitrogen_dioxide?.[lastIndex] : null,
+          so2: lastIndex >= 0 ? data.hourly?.sulphur_dioxide?.[lastIndex] : null,
+          o3: lastIndex >= 0 ? data.hourly?.ozone?.[lastIndex] : null,
+          co: lastIndex >= 0 ? data.hourly?.carbon_monoxide?.[lastIndex] : null,
+          time: lastIndex >= 0 ? data.hourly?.time?.[lastIndex] : null,
+          cacheMeta: data._cache || null,
+          fetchedAtClient: Date.now(),
+        };
       });
       setStationAqiMap(newMap);
     } catch (err) {
       console.error('Failed to load Indian station data:', err);
+      setMapRateLimitMsg('Unable to reach AQI server right now.');
     } finally {
       setFetchingStations(false);
     }
   };
 
   useEffect(() => {
-    fetchStationData();
+    fetchStationData(false);
   }, [selectedState]);
 
   const handleStateChange = (stateName) => {
@@ -273,7 +294,7 @@ export default function Map() {
 
             <button
               type="button"
-              onClick={fetchStationData}
+              onClick={() => fetchStationData(true)}
               disabled={loading || fetchingStations}
               title="Refresh Live National Readings"
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-white border border-white/15 transition shadow-sm cursor-pointer"
@@ -283,6 +304,13 @@ export default function Map() {
             </button>
           </div>
         </div>
+
+        {mapRateLimitMsg && (
+          <div className="px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs font-semibold text-amber-200 flex items-center gap-2">
+            <ShieldAlert size={15} className="text-amber-400 flex-shrink-0" />
+            <span>{mapRateLimitMsg}</span>
+          </div>
+        )}
       </div>
 
       {/* Main Map Content Layout */}
@@ -297,7 +325,9 @@ export default function Map() {
                   {selectedStation.city}, {selectedStation.state}
                 </span>
                 <span className="text-[10px] font-black text-eco bg-eco/20 border border-eco/30 px-2.5 py-0.5 rounded-full">
-                  {currentData.aqi != null ? 'Live Data' : 'Checking'}
+                  {currentData.aqi != null
+                    ? (currentData.cacheMeta?.stale ? 'Cached (Stale)' : currentData.cacheMeta?.cached ? 'Cached' : 'Live Data')
+                    : (currentData.error ? 'Unavailable' : 'Checking')}
                 </span>
               </div>
               <h3 className="text-base font-extrabold text-white mt-1 leading-snug">{selectedStation.name}</h3>

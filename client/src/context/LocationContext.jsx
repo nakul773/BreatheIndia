@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, useContext, useMemo } from 'react';
+import React, { createContext, useState, useEffect, useContext, useMemo, useRef, useCallback } from 'react';
 import {
   INDIA_STATES,
   INDIA_MONITORING_STATIONS,
@@ -7,6 +7,9 @@ import {
 } from '../utils/indiaStations';
 import { calculateCpcbAqi, getCpcbCategory } from '../utils/cpcbNaqi';
 import API_BASE from '../config/api';
+
+const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const LOCATION_DEBOUNCE_MS = 300;
 
 const LocationContext = createContext();
 
@@ -30,32 +33,106 @@ export const LocationProvider = ({ children }) => {
   const [aqiStandard, setAqiStandard] = useState('CPCB_NAQI');
   const [tempUnit, setTempUnit] = useState(() => localStorage.getItem('vayu_temp_unit') || 'C');
   const [aqiData, setAqiData] = useState(null);
+  const [cacheInfo, setCacheInfo] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
 
-  // Fetch real AQI from backend proxy
-  const fetchAqiForLocation = async (lat, lon) => {
+  const aqiCacheRef = useRef(new Map());
+  const inFlightRef = useRef(new Map());
+  const lastFetchedCoordKeyRef = useRef(null);
+
+  const formatTimestamp = (isoString) => {
+    const date = isoString ? new Date(isoString) : new Date();
+    return Number.isNaN(date.getTime())
+      ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  // Fetch real AQI from backend proxy with client-side cache + in-flight deduplication
+  const fetchAqiForLocation = useCallback(async (lat, lon, { forceRefresh = false } = {}) => {
+    const coordKey = `${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`;
+    const now = Date.now();
+    const cachedEntry = aqiCacheRef.current.get(coordKey);
+
+    if (!forceRefresh && cachedEntry && now < cachedEntry.expiresAt) {
+      setAqiData(cachedEntry.data);
+      setCacheInfo({ ...(cachedEntry.data._cache || {}), cached: true });
+      setLastUpdated(formatTimestamp(cachedEntry.data._cache?.fetchedAt || cachedEntry.fetchedAtIso));
+      setError(null);
+      return;
+    }
+
     setLoading(true);
     setError(null);
+
     try {
-      const res = await fetch(`${API_BASE}/api/air-quality?lat=${lat}&lon=${lon}`);
-      if (!res.ok) throw new Error(`API HTTP ${res.status}`);
-      const data = await res.json();
+      let requestPromise = !forceRefresh ? inFlightRef.current.get(coordKey) : null;
+
+      if (!requestPromise) {
+        const refreshParam = forceRefresh ? '&refresh=true' : '';
+        requestPromise = (async () => {
+          const res = await fetch(`${API_BASE}/api/air-quality?lat=${lat}&lon=${lon}${refreshParam}`);
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const err = new Error(
+              payload.error ||
+                (res.status === 429
+                  ? 'Air quality service is temporarily rate-limited. Please try again shortly.'
+                  : `API HTTP ${res.status}`)
+            );
+            err.status = res.status;
+            err.retryAfterSeconds = payload.retryAfterSeconds;
+            throw err;
+          }
+          return payload;
+        })();
+
+        inFlightRef.current.set(coordKey, requestPromise);
+      }
+
+      const data = await requestPromise;
+      const fetchedAtIso = data?._cache?.fetchedAt || new Date().toISOString();
+      aqiCacheRef.current.set(coordKey, {
+        data,
+        fetchedAtIso,
+        expiresAt: Date.now() + CLIENT_CACHE_TTL_MS,
+      });
+
       setAqiData(data);
-      setLastUpdated(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      setCacheInfo(data?._cache || { cached: false, stale: false, fetchedAt: fetchedAtIso });
+      setLastUpdated(formatTimestamp(fetchedAtIso));
     } catch (err) {
       console.error('Failed to fetch AQI:', err);
       setError(err.message || 'Network error fetching air quality data');
+      if (!cachedEntry) {
+        setAqiData(null);
+        setCacheInfo(null);
+      }
     } finally {
+      inFlightRef.current.delete(coordKey);
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('vayu_national_location', JSON.stringify(location));
-    fetchAqiForLocation(location.lat, location.lon);
-  }, [location.lat, location.lon]);
+    const coordKey = `${Number(location.lat).toFixed(4)},${Number(location.lon).toFixed(4)}`;
+
+    // Initial mount fetches immediately; subsequent location changes are debounced
+    const isInitial = lastFetchedCoordKeyRef.current === null;
+    if (!isInitial && lastFetchedCoordKeyRef.current === coordKey) {
+      return;
+    }
+
+    const delay = isInitial ? 0 : LOCATION_DEBOUNCE_MS;
+    const timer = setTimeout(() => {
+      lastFetchedCoordKeyRef.current = coordKey;
+      fetchAqiForLocation(location.lat, location.lon);
+    }, delay);
+
+    return () => clearTimeout(timer);
+  }, [location.lat, location.lon, fetchAqiForLocation]);
 
   // Synchronize state selection when location changes
   useEffect(() => {
@@ -185,10 +262,11 @@ export const LocationProvider = ({ children }) => {
         selectDelhiSector: selectLocation,
         useBrowserGeolocation,
         aqiData,
+        cacheInfo,
         loading,
         error,
         lastUpdated,
-        refetch: () => fetchAqiForLocation(location.lat, location.lon),
+        refetch: () => fetchAqiForLocation(location.lat, location.lon, { forceRefresh: true }),
         currentNaqi,
         getCpcbCategory,
         aqiStandard,

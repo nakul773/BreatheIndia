@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
 import path from "path";
 import { fileURLToPath } from "url";
+import { createAqiService, RateLimitError } from "./aqiService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,6 +45,8 @@ if (apiKey) {
   console.warn("⚠️ GEMINI_API_KEY not found in environment variables.");
 }
 
+const aqiService = createAqiService();
+
 // 1. Health Endpoint
 app.get("/api/health", (req, res) => {
   res.json({
@@ -53,6 +56,7 @@ app.get("/api/health", (req, res) => {
     coverage: "Pan-India National Coverage (All States & UTs)",
     standard: "CPCB NAQI (India)",
     aiConfigured: !!apiKey,
+    aqiCache: aqiService.getStats(),
     timestamp: new Date().toISOString(),
   });
 });
@@ -145,48 +149,126 @@ app.get("/api/locations", (req, res) => {
   });
 });
 
-// 3. Live Air Quality Proxy via Open-Meteo
+// 3. Live Air Quality Proxy via Open-Meteo (with 10-min cache, in-flight dedup & 429 handling)
 app.get("/api/air-quality", async (req, res) => {
+  const lat = Number.isFinite(parseFloat(req.query.lat)) ? parseFloat(req.query.lat) : 28.6491;
+  const lon = Number.isFinite(parseFloat(req.query.lon)) ? parseFloat(req.query.lon) : 77.0549;
+  const forceRefresh = req.query.refresh === "true" || req.query.refresh === "1";
+
   try {
-    // Default strictly to New Delhi, Delhi (28.6491, 77.0549)
-    const lat = parseFloat(req.query.lat) || 28.6491;
-    const lon = parseFloat(req.query.lon) || 77.0549;
-
-    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi,european_aqi&hourly=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi&timezone=Asia%2FKolkata&forecast_days=3`;
-
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Open-Meteo returned status ${response.status}`);
+    const result = await aqiService.getAirQuality({
+      lat,
+      lon,
+      mode: "air-quality",
+      forceRefresh,
+    });
+    res.set("X-Cache", result.cacheHeader);
+    if (result.payload?._cache?.fetchedAt) {
+      res.set("X-Cache-Timestamp", result.payload._cache.fetchedAt);
     }
-    const data = await response.json();
-    res.json(data);
+    return res.status(result.status).json(result.payload);
   } catch (err) {
-    console.error("Air-quality proxy error:", err.message);
-    res.status(500).json({
+    if (err instanceof RateLimitError) {
+      console.warn(`[API /air-quality] Rate limited for (${lat}, ${lon}): ${err.message}`);
+      res.set("Retry-After", String(err.retryAfterSeconds));
+      return res.status(429).json({
+        error: "Air quality data is temporarily rate-limited. Please try again shortly.",
+        details: err.message,
+        code: "UPSTREAM_RATE_LIMITED",
+        retryAfterSeconds: err.retryAfterSeconds,
+        location: req.query.location || `${lat}, ${lon}`,
+      });
+    }
+    console.error("[API /air-quality] Proxy error:", err.message);
+    return res.status(502).json({
       error: "Failed to retrieve live air quality data",
       details: err.message,
-      location: "New Delhi, Delhi",
+      location: req.query.location || `${lat}, ${lon}`,
     });
   }
 });
 
-// 4. Live AQI Dashboard Proxy
+// 3b. Throttled Batch Air Quality Endpoint for Map Stations
+app.post("/api/air-quality/batch", async (req, res) => {
+  const stations = Array.isArray(req.body?.stations) ? req.body.stations.slice(0, 20) : [];
+  if (stations.length === 0) {
+    return res.status(400).json({ error: "stations array is required." });
+  }
+
+  const results = {};
+  let rateLimited = false;
+  let retryAfterSeconds = null;
+  const CONCURRENCY = 2;
+
+  for (let i = 0; i < stations.length; i += CONCURRENCY) {
+    if (rateLimited) break;
+    const chunk = stations.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      chunk.map(async (st) => {
+        if (!st?.id || typeof st.lat !== "number" || typeof st.lon !== "number") return;
+        try {
+          const r = await aqiService.getAirQuality({
+            lat: st.lat,
+            lon: st.lon,
+            mode: "air-quality",
+            forceRefresh: false,
+          });
+          results[st.id] = r.payload;
+        } catch (err) {
+          if (err instanceof RateLimitError) {
+            rateLimited = true;
+            retryAfterSeconds = err.retryAfterSeconds;
+            results[st.id] = {
+              error: err.message,
+              rateLimited: true,
+              retryAfterSeconds: err.retryAfterSeconds,
+            };
+          } else {
+            results[st.id] = { error: err.message };
+          }
+        }
+      })
+    );
+  }
+
+  return res.status(rateLimited && Object.values(results).every((v) => v?.rateLimited) ? 429 : 200).json({
+    results,
+    rateLimited,
+    retryAfterSeconds,
+  });
+});
+
+// 4. Live AQI Dashboard Proxy (cached & deduplicated)
 app.get("/api/aqi-dashboard", async (req, res) => {
+  const lat = Number.isFinite(parseFloat(req.query.lat)) ? parseFloat(req.query.lat) : 28.6491;
+  const lon = Number.isFinite(parseFloat(req.query.lon)) ? parseFloat(req.query.lon) : 77.0549;
+  const forceRefresh = req.query.refresh === "true" || req.query.refresh === "1";
+
   try {
-    const lat = parseFloat(req.query.lat) || 28.6491;
-    const lon = parseFloat(req.query.lon) || 77.0549;
-
-    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,ozone,dust,us_aqi&timezone=Asia%2FKolkata`;
-
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Open-Meteo returned status ${response.status}`);
+    const result = await aqiService.getAirQuality({
+      lat,
+      lon,
+      mode: "dashboard",
+      forceRefresh,
+    });
+    res.set("X-Cache", result.cacheHeader);
+    if (result.payload?._cache?.fetchedAt) {
+      res.set("X-Cache-Timestamp", result.payload._cache.fetchedAt);
     }
-    const data = await response.json();
-    res.json(data);
+    return res.status(result.status).json(result.payload);
   } catch (err) {
-    console.error("AQI dashboard proxy error:", err.message);
-    res.status(500).json({ error: "Failed to retrieve AQI dashboard data", details: err.message });
+    if (err instanceof RateLimitError) {
+      console.warn(`[API /aqi-dashboard] Rate limited for (${lat}, ${lon}): ${err.message}`);
+      res.set("Retry-After", String(err.retryAfterSeconds));
+      return res.status(429).json({
+        error: "Air quality dashboard data is temporarily rate-limited. Please try again shortly.",
+        details: err.message,
+        code: "UPSTREAM_RATE_LIMITED",
+        retryAfterSeconds: err.retryAfterSeconds,
+      });
+    }
+    console.error("[API /aqi-dashboard] Proxy error:", err.message);
+    return res.status(502).json({ error: "Failed to retrieve AQI dashboard data", details: err.message });
   }
 });
 

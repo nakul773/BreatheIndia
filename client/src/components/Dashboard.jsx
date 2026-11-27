@@ -32,6 +32,7 @@ export default function Dashboard({ onOpenAI }) {
     selectLocation,
     useBrowserGeolocation,
     aqiData,
+    cacheInfo,
     loading,
     error,
     refetch,
@@ -43,21 +44,24 @@ export default function Dashboard({ onOpenAI }) {
   const [geoLoading, setGeoLoading] = useState(false);
   const [activeAlternative, setActiveAlternative] = useState(null);
 
-  // Extract live metrics from Open-Meteo response
+  // Extract live metrics from Open-Meteo response (never invent values when unavailable)
   const lastIdx = aqiData?.hourly?.time?.length ? aqiData.hourly.time.length - 1 : -1;
+  const hasLiveOrCachedData = lastIdx >= 0 && aqiData?.hourly;
   const aqi = currentNaqi?.aqi != null
     ? currentNaqi.aqi
-    : (lastIdx >= 0 && aqiData?.hourly?.us_aqi?.[lastIdx] != null ? Math.round(aqiData.hourly.us_aqi[lastIdx]) : 142);
-  const pm25 = lastIdx >= 0 && aqiData?.hourly?.pm2_5?.[lastIdx] != null ? Math.round(aqiData.hourly.pm2_5[lastIdx]) : 65;
-  const pm10 = lastIdx >= 0 && aqiData?.hourly?.pm10?.[lastIdx] != null ? Math.round(aqiData.hourly.pm10[lastIdx]) : 115;
-  const no2 = lastIdx >= 0 && aqiData?.hourly?.nitrogen_dioxide?.[lastIdx] != null ? Math.round(aqiData.hourly.nitrogen_dioxide[lastIdx]) : 32;
-  const co = lastIdx >= 0 && aqiData?.hourly?.carbon_monoxide?.[lastIdx] != null ? Math.round(aqiData.hourly.carbon_monoxide[lastIdx]) : 680;
-  const ozone = lastIdx >= 0 && aqiData?.hourly?.ozone?.[lastIdx] != null ? Math.round(aqiData.hourly.ozone[lastIdx]) : 38;
+    : (hasLiveOrCachedData && aqiData?.hourly?.us_aqi?.[lastIdx] != null ? Math.round(aqiData.hourly.us_aqi[lastIdx]) : null);
+  const pm25 = hasLiveOrCachedData && aqiData?.hourly?.pm2_5?.[lastIdx] != null ? Math.round(aqiData.hourly.pm2_5[lastIdx]) : null;
+  const pm10 = hasLiveOrCachedData && aqiData?.hourly?.pm10?.[lastIdx] != null ? Math.round(aqiData.hourly.pm10[lastIdx]) : null;
+  const no2 = hasLiveOrCachedData && aqiData?.hourly?.nitrogen_dioxide?.[lastIdx] != null ? Math.round(aqiData.hourly.nitrogen_dioxide[lastIdx]) : null;
+  const co = hasLiveOrCachedData && aqiData?.hourly?.carbon_monoxide?.[lastIdx] != null ? Math.round(aqiData.hourly.carbon_monoxide[lastIdx]) : null;
+  const ozone = hasLiveOrCachedData && aqiData?.hourly?.ozone?.[lastIdx] != null ? Math.round(aqiData.hourly.ozone[lastIdx]) : null;
 
   // Derive pollution category and badge from CPCB NAQI
-  const status = currentNaqi?.category || 'Moderate';
-  const badgeColor = currentNaqi?.bgClass || 'bg-amber-600';
-  const statusAdvice = currentNaqi?.advice || 'Air quality is acceptable for healthy individuals.';
+  const status = aqi != null ? (currentNaqi?.category || 'Moderate') : 'Unavailable';
+  const badgeColor = aqi != null ? (currentNaqi?.bgClass || 'bg-amber-600') : 'bg-slate-700';
+  const statusAdvice = aqi != null
+    ? (currentNaqi?.advice || 'Air quality data loaded.')
+    : (error || 'Live air quality data is currently unavailable.');
 
   const handleGeoClick = async () => {
     setGeoLoading(true);
@@ -196,7 +200,7 @@ export default function Dashboard({ onOpenAI }) {
               </div>
 
               <div className="text-5xl font-black text-white mt-2 leading-none tracking-tight">
-                {loading ? '--' : aqi}
+                {loading ? '--' : (aqi != null ? aqi : '--')}
               </div>
 
               {/* Health recommendation separated with clear padding and background */}
@@ -208,7 +212,13 @@ export default function Dashboard({ onOpenAI }) {
               {/* Timestamp cleanly separated at bottom */}
               {lastUpdated && (
                 <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                  <span>Open-Meteo Live</span>
+                  <span>
+                    {cacheInfo?.stale
+                      ? 'Open-Meteo (Cached • Stale)'
+                      : cacheInfo?.cached
+                      ? 'Open-Meteo (Cached)'
+                      : 'Open-Meteo Live'}
+                  </span>
                   <span>Updated: {lastUpdated}</span>
                 </div>
               )}
@@ -244,50 +254,50 @@ export default function Dashboard({ onOpenAI }) {
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-slate-300">PM2.5 (Fine Particulates)</p>
           <p className="text-xl font-black text-white mt-1">
-            {pm25} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
+            {pm25 ?? '--'} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
           </p>
           <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-            <div className={`h-full ${pm25 > 60 ? 'bg-red-500' : 'bg-emerald-400'}`} style={{ width: `${Math.min((pm25 / 250) * 100, 100)}%` }}></div>
+            <div className={`h-full ${(pm25 ?? 0) > 60 ? 'bg-red-500' : 'bg-emerald-400'}`} style={{ width: `${Math.min(((pm25 ?? 0) / 250) * 100, 100)}%` }}></div>
           </div>
         </div>
 
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-slate-300">PM10 (Coarse Dust)</p>
           <p className="text-xl font-black text-white mt-1">
-            {pm10} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
+            {pm10 ?? '--'} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
           </p>
           <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-            <div className={`h-full ${pm10 > 100 ? 'bg-orange-500' : 'bg-emerald-400'}`} style={{ width: `${Math.min((pm10 / 300) * 100, 100)}%` }}></div>
+            <div className={`h-full ${(pm10 ?? 0) > 100 ? 'bg-orange-500' : 'bg-emerald-400'}`} style={{ width: `${Math.min(((pm10 ?? 0) / 300) * 100, 100)}%` }}></div>
           </div>
         </div>
 
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-slate-300">NO₂ (Nitrogen Dioxide)</p>
           <p className="text-xl font-black text-white mt-1">
-            {no2} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
+            {no2 ?? '--'} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
           </p>
           <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-            <div className="h-full bg-sky" style={{ width: `${Math.min((no2 / 100) * 100, 100)}%` }}></div>
+            <div className="h-full bg-sky" style={{ width: `${Math.min(((no2 ?? 0) / 100) * 100, 100)}%` }}></div>
           </div>
         </div>
 
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-slate-300">Carbon Monoxide (CO)</p>
           <p className="text-xl font-black text-white mt-1">
-            {co} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
+            {co ?? '--'} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
           </p>
           <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-            <div className="h-full bg-emerald-400" style={{ width: `${Math.min((co / 2000) * 100, 100)}%` }}></div>
+            <div className="h-full bg-emerald-400" style={{ width: `${Math.min(((co ?? 0) / 2000) * 100, 100)}%` }}></div>
           </div>
         </div>
 
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-slate-300">Ozone (O₃)</p>
           <p className="text-xl font-black text-white mt-1">
-            {ozone} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
+            {ozone ?? '--'} <span className="text-xs text-slate-300 font-normal">µg/m³</span>
           </p>
           <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-            <div className="h-full bg-yellow-400" style={{ width: `${Math.min((ozone / 100) * 100, 100)}%` }}></div>
+            <div className="h-full bg-yellow-400" style={{ width: `${Math.min(((ozone ?? 0) / 100) * 100, 100)}%` }}></div>
           </div>
         </div>
 

@@ -40,12 +40,17 @@ export default function Settings() {
 
   const handleSave = (e) => {
     e.preventDefault();
+    const locationChanged =
+      (location.city || location.name || '').toLowerCase() !== (selectedCityChoice || '').toLowerCase();
     setSelectedState(selectedStateChoice);
     selectLocation(selectedCityChoice);
     setAqiStandard(standard);
     setTempUnit(unit);
     localStorage.setItem('vayu_threshold', threshold);
-    refetch();
+    // Only manually refetch if location did not change (LocationContext handles location-change fetches)
+    if (!locationChanged) {
+      refetch();
+    }
 
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
