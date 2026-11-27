@@ -1,5 +1,6 @@
 // src/components/AIButton.jsx
 import React, { useState } from 'react';
+import API_BASE from '../config/api';
 
 export default function AIButton() {
   const [loading, setLoading] = useState(false);
@@ -10,7 +11,7 @@ export default function AIButton() {
     setLoading(true);
     setError(null);
     try {
-      const resp = await fetch('/api/ai/tips', {
+      const resp = await fetch(`${API_BASE}/api/ai/tips`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -6,6 +6,7 @@ import {
   DEFAULT_NATIONAL_LOCATION,
 } from '../utils/indiaStations';
 import { calculateCpcbAqi, getCpcbCategory } from '../utils/cpcbNaqi';
+import API_BASE from '../config/api';
 
 const LocationContext = createContext();
 
@@ -38,7 +39,7 @@ export const LocationProvider = ({ children }) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/air-quality?lat=${lat}&lon=${lon}`);
+      const res = await fetch(`${API_BASE}/api/air-quality?lat=${lat}&lon=${lon}`);
       if (!res.ok) throw new Error(`API HTTP ${res.status}`);
       const data = await res.json();
       setAqiData(data);

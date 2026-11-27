@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Sun, Shield, Home, Bike, Users, HeartPulse, Sparkles, Send, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useLocation } from '../context/LocationContext';
+import API_BASE from '../config/api';
 
 const DEFAULT_NATIONAL_TIPS = [
   {
@@ -91,7 +92,7 @@ export default function Tips({ onOpenAI }) {
     setAiLoading(true);
     setCustomAiAdvice(null);
     try {
-      const resp = await fetch('/api/ai/tips', {
+      const resp = await fetch(`${API_BASE}/api/ai/tips`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -103,7 +104,7 @@ export default function Tips({ onOpenAI }) {
       const data = await resp.json();
       setCustomAiAdvice(data.recommendation);
     } catch (err) {
-      setCustomAiAdvice('Could not connect to AI service. Please verify backend is running on port 5000.');
+      setCustomAiAdvice('Could not connect to AI service. Please verify the backend server is running.');
     } finally {
       setAiLoading(false);
     }

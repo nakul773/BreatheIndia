@@ -10,6 +10,7 @@ import { MapPin, RefreshCw, Info, Navigation, ShieldAlert, CheckCircle2, Filter,
 import { useLocation } from '../context/LocationContext';
 import DarkDropdown from '../components/DarkDropdown';
 import { getCpcbCategory } from '../utils/cpcbNaqi';
+import API_BASE from '../config/api';
 
 // India Default Center & Bounds
 const INDIA_CENTER = [22.5937, 78.9629];
@@ -68,7 +69,7 @@ export default function Map() {
       const targetStations = stations.slice(0, 20); // fetch up to 20 active stations concurrently
       const promises = targetStations.map(async (st) => {
         try {
-          const res = await fetch(`/api/air-quality?lat=${st.lat}&lon=${st.lon}`);
+          const res = await fetch(`${API_BASE}/api/air-quality?lat=${st.lat}&lon=${st.lon}`);
           if (!res.ok) return { id: st.id, error: `HTTP ${res.status}` };
           const data = await res.json();
           const lastIndex = data.hourly?.time?.length ? data.hourly.time.length - 1 : -1;

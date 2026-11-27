@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import API_BASE from '../config/api';
 
 /**
  * Hook to fetch live AQI data for the fixed location (Delhi).
@@ -13,7 +14,7 @@ export default function useAQIDashboard() {
     let cancelled = false;
     async function fetchData() {
       try {
-        const res = await fetch('/api/aqi-dashboard');
+        const res = await fetch(`${API_BASE}/api/aqi-dashboard`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (!cancelled) {

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Bot, Sparkles, RefreshCw, AlertCircle, Trash2 } from 'lucide-react';
 import { useLocation } from '../context/LocationContext';
+import API_BASE from '../config/api';
 
 export default function AIAssistantModal({ isOpen, onClose }) {
   const { location, aqiData, currentNaqi } = useLocation();
@@ -47,7 +48,7 @@ export default function AIAssistantModal({ isOpen, onClose }) {
     setLoading(true);
 
     try {
-      const resp = await fetch('/api/ai/chat', {
+      const resp = await fetch(`${API_BASE}/api/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -75,7 +76,7 @@ export default function AIAssistantModal({ isOpen, onClose }) {
       ]);
     } catch (err) {
       console.error('Chat error:', err);
-      setErrorMsg('Could not reach backend API server. Please ensure the server is running on port 5000.');
+      setErrorMsg('Could not reach the backend API server. Please ensure the server is running.');
       setMessages((prev) => [
         ...prev,
         {

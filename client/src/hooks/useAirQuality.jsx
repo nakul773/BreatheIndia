@@ -1,6 +1,7 @@
 // src/hooks/useAirQuality.jsx
 import { useState, useEffect } from 'react';
 import { useLocation } from '../context/LocationContext';
+import API_BASE from '../config/api';
 
 export function useAirQuality() {
   const { location } = useLocation();
@@ -13,7 +14,7 @@ export function useAirQuality() {
     async function fetchData() {
       try {
         const { lat, lon } = location;
-        const resp = await fetch(`/api/air-quality?lat=${lat}&lon=${lon}`, { signal: controller.signal });
+        const resp = await fetch(`${API_BASE}/api/air-quality?lat=${lat}&lon=${lon}`, { signal: controller.signal });
         if (!resp.ok) throw new Error('Network response was not ok');
         const json = await resp.json();
         setData(json);
