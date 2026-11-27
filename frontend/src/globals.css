@@ -1,0 +1,26 @@
+/* globals.css */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Dark navy background */
+  --color-bg-dark: #0A1F3D;
+  /* Emerald green */
+  --color-emerald: #1F7A5C;
+  /* Cyan accent */
+  --color-cyan: #00CED1;
+  /* Text colors */
+  --color-text-light: #E5E7EB;
+  --color-text-dark: #1B2528;
+}
+
+html {
+  background-color: var(--color-bg-dark);
+  color: var(--color-text-light);
+}
+
+/* Glass style utility */
+.bg-glass {
+  @apply bg-white/10 backdrop-blur-md border border-white/20 rounded-xl shadow-lg;
+}

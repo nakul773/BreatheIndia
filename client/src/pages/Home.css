@@ -1,0 +1,16 @@
+/* Placeholder CSS for Home page */
+
+.hero {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.counter {
+  padding: 0.5rem 1rem;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}

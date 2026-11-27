@@ -1,0 +1,158 @@
+@import 'leaflet/dist/leaflet.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Fix Leaflet Map Container & Tile Display */
+.leaflet-container {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 480px !important;
+  background-color: #0b1120 !important;
+  z-index: 10;
+  outline: none;
+}
+
+.leaflet-tile {
+  filter: brightness(0.85) contrast(1.15) !important;
+}
+
+:root {
+  color-scheme: dark;
+  --color-heading: #FFFFFF;
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #94A3B8;
+  --color-eco-green: #86EFAC;
+  --color-eco-cyan: #67E8F9;
+  --color-warning: #FBBF24;
+  --color-error: #FCA5A5;
+}
+
+body {
+  color: #F8FAFC;
+  background-color: #0b1120;
+  color-scheme: dark;
+}
+
+/* Chatbot Input Specific Styles */
+.chatbot-input {
+  background-color: #FFFFFF !important;
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827 !important;
+  caret-color: #111827 !important;
+  border-color: #38bdf8 !important;
+}
+
+.chatbot-input::placeholder {
+  color: #6B7280 !important;
+  -webkit-text-fill-color: #6B7280 !important;
+  opacity: 1 !important;
+}
+
+.chatbot-input:focus {
+  border-color: #0284c7 !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.4) !important;
+}
+
+/* Global Select & Option Element Dark Theme Overrides */
+select {
+  color-scheme: dark !important;
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+select option {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  padding: 8px 12px;
+}
+
+select option:hover,
+select option:focus,
+select option:checked {
+  background-color: #1e293b !important;
+  color: #38bdf8 !important;
+}
+
+/* Global Leaflet Dark Theme Popup Styling */
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.8) !important;
+  border-radius: 12px !important;
+}
+
+.leaflet-popup-content {
+  color: #f8fafc !important;
+  margin: 12px 14px !important;
+  line-height: 1.4 !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: #94a3b8 !important;
+  padding: 6px !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+  color: #ffffff !important;
+}
+
+@layer utilities {
+  /* High-Contrast, Premium Glassmorphism Card */
+  .glass-card {
+    background-color: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 1rem;
+    box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.7);
+  }
+
+  .glass-card-hover {
+    transition: all 0.2s ease-in-out;
+  }
+  .glass-card-hover:hover {
+    border-color: rgba(74, 222, 128, 0.5);
+    transform: translateY(-2px);
+  }
+
+  /* Explicit High-Contrast Text Classes */
+  .text-heading { color: #FFFFFF; }
+  .text-primary-contrast { color: #F8FAFC; }
+  .text-secondary-contrast { color: #CBD5E1; }
+  .text-muted-contrast { color: #94A3B8; }
+  .text-highlight-green { color: #86EFAC; }
+  .text-highlight-cyan { color: #67E8F9; }
+
+  /* AQI Color Utilities */
+  .bg-aqiGood { background-color: #16a34a; }
+  .bg-aqiSatisfactory { background-color: #65a30d; }
+  .bg-aqiModerate { background-color: #d97706; }
+  .bg-aqiPoor { background-color: #ea580c; }
+  .bg-aqiVeryPoor { background-color: #dc2626; }
+  .bg-aqiSevere { background-color: #991b1b; }
+
+  .text-aqiGood { color: #86efac; }
+  .text-aqiModerate { color: #fde047; }
+  .text-aqiPoor { color: #fdba74; }
+  .text-aqiVeryPoor { color: #fca5a5; }
+}
+
+/* Custom Scrollbar for Chat & Cards */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(11, 17, 32, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(74, 222, 128, 0.5);
+}
