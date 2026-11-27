@@ -96,6 +96,6 @@ This project is released under the **MIT License**.
 ---
 
 ## Contact
-- **Author**: *[Your Name]*
+- **Author**: Nakul
 - **GitHub**: https://github.com/your‑username/breatheindia
 - **Email**: your.email@example.com
