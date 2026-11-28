@@ -61,7 +61,7 @@ const DEFAULT_NATIONAL_TIPS = [
 ];
 
 export default function Tips({ onOpenAI: _onOpenAI }) {
-  const { location, aqiData, currentNaqi } = useLocation();
+  const { location, aqiData, currentNaqi, cacheInfo, lastUpdated } = useLocation();
   const [activeCategory, setActiveCategory] = useState('all');
   const [userRoutine, setUserRoutine] = useState('');
   const [customAiAdvice, setCustomAiAdvice] = useState(null);
@@ -92,19 +92,58 @@ export default function Tips({ onOpenAI: _onOpenAI }) {
     setAiLoading(true);
     setCustomAiAdvice(null);
     try {
+      const pm25 = lastIdx >= 0 ? aqiData?.hourly?.pm2_5?.[lastIdx] : null;
+      const pm10 = lastIdx >= 0 ? aqiData?.hourly?.pm10?.[lastIdx] : null;
+      const no2 = lastIdx >= 0 ? aqiData?.hourly?.nitrogen_dioxide?.[lastIdx] : null;
+      const so2 = lastIdx >= 0 ? aqiData?.hourly?.sulphur_dioxide?.[lastIdx] : null;
+      const o3 = lastIdx >= 0 ? aqiData?.hourly?.ozone?.[lastIdx] : null;
+      const co = lastIdx >= 0 ? aqiData?.hourly?.carbon_monoxide?.[lastIdx] : null;
+
       const resp = await fetch(`${API_BASE}/api/ai/tips`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           location: location.name,
+          station: location.name,
           aqi,
+          category: currentNaqi?.category || (aqi > 200 ? 'Poor' : 'Moderate'),
+          pm25,
+          pollutants: {
+            pm2_5: pm25,
+            pm10,
+            nitrogen_dioxide: no2,
+            sulphur_dioxide: so2,
+            ozone: o3,
+            carbon_monoxide: co,
+          },
           lifestyle: userRoutine,
+          timestamp: cacheInfo?.fetchedAt || new Date().toISOString(),
+          freshness: cacheInfo?.stale ? 'stale' : cacheInfo?.cached ? 'cached' : 'live',
+          dataSource: 'CPCB NAQI Standard (via Open-Meteo)',
         }),
       });
       const data = await resp.json();
-      setCustomAiAdvice(data.recommendation);
-    } catch (err) {
-      setCustomAiAdvice('Could not connect to AI service. Please verify the backend server is running.');
+      setCustomAiAdvice({
+        recommendation: data.recommendation,
+        source: data.source,
+        station: data.station || location.name,
+        dataSource: data.dataSource || 'CPCB NAQI • Open-Meteo',
+        timestamp: data.timestamp ? new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : (lastUpdated || 'Just now'),
+        freshness: data.freshness || (cacheInfo?.stale ? 'stale' : cacheInfo?.cached ? 'cached' : 'live'),
+        aqi: data.aqi ?? aqi,
+        category: data.category ?? (currentNaqi?.category || 'Moderate'),
+      });
+    } catch (_err) {
+      setCustomAiAdvice({
+        recommendation: 'Could not connect to AI service. Please verify the backend server is running.',
+        source: 'local-error',
+        station: location.name,
+        dataSource: 'CPCB NAQI • Open-Meteo',
+        timestamp: lastUpdated || 'Offline',
+        freshness: 'unavailable',
+        aqi,
+        category: currentNaqi?.category || 'Unavailable',
+      });
     } finally {
       setAiLoading(false);
     }
@@ -225,12 +264,51 @@ export default function Tips({ onOpenAI: _onOpenAI }) {
         </form>
 
         {customAiAdvice && (
-          <div className="p-5 rounded-xl bg-slate-950 border border-eco/30 text-xs font-medium text-slate-100 leading-relaxed whitespace-pre-line shadow-inner animate-in fade-in">
-            <div className="flex items-center gap-2 font-black text-eco text-sm mb-2">
-              <Sparkles size={16} />
-              <span>Tailored Gemini AI Guidance for {location.name}:</span>
+          <div className="p-5 rounded-xl bg-slate-950 border border-eco/30 text-xs font-medium text-slate-100 leading-relaxed shadow-inner animate-in fade-in space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <div className="flex items-center gap-2 font-black text-eco text-sm">
+                <Sparkles size={16} />
+                <span>Deterministic AI Guidance • {customAiAdvice.station}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 border border-white/10">
+                  AQI {customAiAdvice.aqi} ({customAiAdvice.category})
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded text-[11px] font-black uppercase tracking-wider ${
+                    customAiAdvice.freshness === 'live'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : customAiAdvice.freshness === 'cached'
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  }`}
+                >
+                  {customAiAdvice.freshness === 'live'
+                    ? '● Live Telemetry'
+                    : customAiAdvice.freshness === 'cached'
+                    ? '● Cached Data'
+                    : '● Stale Data'}
+                </span>
+              </div>
             </div>
-            {customAiAdvice}
+
+            <div className="whitespace-pre-line text-slate-200 leading-relaxed font-normal">
+              {typeof customAiAdvice === 'string' ? customAiAdvice : customAiAdvice.recommendation}
+            </div>
+
+            {/* Data Transparency Footer */}
+            <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-medium">
+              <div className="flex items-center gap-3">
+                <span>📍 Station: <strong className="text-white font-semibold">{customAiAdvice.station}</strong></span>
+                <span>•</span>
+                <span>📡 Source: <strong className="text-slate-300">{customAiAdvice.dataSource}</strong></span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span>🕒 Updated: <strong className="text-slate-300">{customAiAdvice.timestamp}</strong></span>
+                <span>•</span>
+                <span className="text-slate-400">Engine: <span className="text-ecoLight">{customAiAdvice.source || 'gemini-3.5-flash'}</span></span>
+              </div>
+            </div>
           </div>
         )}
       </div>

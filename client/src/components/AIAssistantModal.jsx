@@ -4,7 +4,7 @@ import { useLocation } from '../context/LocationContext';
 import API_BASE from '../config/api';
 
 export default function AIAssistantModal({ isOpen, onClose }) {
-  const { location, aqiData, currentNaqi } = useLocation();
+  const { location, aqiData, currentNaqi, cacheInfo, lastUpdated } = useLocation();
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([
     {
@@ -48,13 +48,33 @@ export default function AIAssistantModal({ isOpen, onClose }) {
     setLoading(true);
 
     try {
+      const pm25 = lastIdx >= 0 ? aqiData?.hourly?.pm2_5?.[lastIdx] : null;
+      const pm10 = lastIdx >= 0 ? aqiData?.hourly?.pm10?.[lastIdx] : null;
+      const no2 = lastIdx >= 0 ? aqiData?.hourly?.nitrogen_dioxide?.[lastIdx] : null;
+      const so2 = lastIdx >= 0 ? aqiData?.hourly?.sulphur_dioxide?.[lastIdx] : null;
+      const o3 = lastIdx >= 0 ? aqiData?.hourly?.ozone?.[lastIdx] : null;
+      const co = lastIdx >= 0 ? aqiData?.hourly?.carbon_monoxide?.[lastIdx] : null;
+
       const resp = await fetch(`${API_BASE}/api/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: textToSend,
           aqi: currentAqi,
+          category: currentNaqi?.category || (currentAqi > 200 ? 'Poor' : 'Moderate'),
           location: location.name,
+          station: location.name,
+          pollutants: {
+            pm2_5: pm25,
+            pm10,
+            nitrogen_dioxide: no2,
+            sulphur_dioxide: so2,
+            ozone: o3,
+            carbon_monoxide: co,
+          },
+          timestamp: cacheInfo?.fetchedAt || new Date().toISOString(),
+          freshness: cacheInfo?.stale ? 'stale' : cacheInfo?.cached ? 'cached' : 'live',
+          dataSource: 'CPCB NAQI Standard (via Open-Meteo)',
           history: updatedMessages.map((m) => ({ role: m.role, text: m.text })),
         }),
       });
@@ -72,6 +92,9 @@ export default function AIAssistantModal({ isOpen, onClose }) {
           role: 'assistant',
           text: botReply,
           source: data.source,
+          station: data.station || location.name,
+          freshness: data.freshness || (cacheInfo?.stale ? 'stale' : cacheInfo?.cached ? 'cached' : 'live'),
+          timestamp: data.timestamp ? new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : lastUpdated,
         },
       ]);
     } catch (err) {
@@ -154,6 +177,37 @@ export default function AIAssistantModal({ isOpen, onClose }) {
           </div>
         </div>
 
+        {/* Live Station Telemetry & Data Transparency Strip */}
+        <div className="px-6 py-2 bg-slate-950/90 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-white">📍 {location.name}</span>
+            <span className="text-slate-500">•</span>
+            <span className="text-slate-300">CPCB Category:</span>
+            <span
+              className="px-2 py-0.5 rounded font-black text-[10px] text-white"
+              style={{ backgroundColor: currentNaqi?.color || '#64748b' }}
+            >
+              {currentNaqi?.category || 'Moderate'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                cacheInfo?.stale
+                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  : cacheInfo?.cached
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+              }`}
+            >
+              {cacheInfo?.stale ? '● Stale Cache' : cacheInfo?.cached ? '● Cached' : '● Live'}
+            </span>
+            <span className="text-slate-500">•</span>
+            <span className="text-slate-400">Updated: <strong className="text-slate-200">{lastUpdated || 'Just now'}</strong></span>
+          </div>
+        </div>
+
         {/* Messages Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#0a0f1d]">
           {messages.map((msg, idx) => (
@@ -174,9 +228,13 @@ export default function AIAssistantModal({ isOpen, onClose }) {
                 }`}
               >
                 <div className="whitespace-pre-line">{msg.text}</div>
-                {msg.source && (
-                  <div className="mt-1 text-[10px] text-slate-400 font-medium text-right">
-                    via {msg.source}
+                {msg.role === 'assistant' && (msg.source || msg.station) && (
+                  <div className="mt-2 pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+                    <span>📍 {msg.station || location.name}</span>
+                    <span className="text-slate-400">
+                      via <span className="text-ecoLight font-semibold">{msg.source || 'gemini-3.5-flash'}</span>
+                      {msg.timestamp ? ` • ${msg.timestamp}` : ''}
+                    </span>
                   </div>
                 )}
               </div>

@@ -206,19 +206,31 @@ export default function Dashboard({ onOpenAI }) {
                 <span className="flex-1">{statusAdvice}</span>
               </div>
 
-              {/* Timestamp cleanly separated at bottom */}
-              {lastUpdated && (
-                <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                  <span>
+              {/* Data Transparency & Timestamp */}
+              <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-col gap-1 text-[11px] text-slate-400 font-medium">
+                <div className="flex items-center justify-between">
+                  <span className="truncate max-w-[180px]">📍 {location.name}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                      cacheInfo?.stale
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                        : cacheInfo?.cached
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    }`}
+                  >
                     {cacheInfo?.stale
-                      ? 'Open-Meteo (Cached • Stale)'
+                      ? 'Cached • Stale'
                       : cacheInfo?.cached
-                      ? 'Open-Meteo (Cached)'
-                      : 'Open-Meteo Live'}
+                      ? 'Cached'
+                      : 'Live Telemetry'}
                   </span>
-                  <span>Updated: {lastUpdated}</span>
                 </div>
-              )}
+                <div className="flex items-center justify-between text-[10px] text-slate-400">
+                  <span>📡 CPCB NAQI • Open-Meteo</span>
+                  <span>{lastUpdated ? `Updated: ${lastUpdated}` : 'Connecting...'}</span>
+                </div>
+              </div>
             </div>
 
             {/* Eco-Bot Mascot Container - Clearly Positioned Below/Beside */}

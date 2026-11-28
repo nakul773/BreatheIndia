@@ -6,6 +6,7 @@ import { GoogleGenAI } from "@google/genai";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createAqiService, RateLimitError } from "./aqiService.js";
+import { calculateCpcbAqi, getCpcbCategory } from "./cpcbNaqi.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -181,6 +182,9 @@ app.get("/api/air-quality", async (req, res) => {
     if (result.payload?._cache?.fetchedAt) {
       res.set("X-Cache-Timestamp", result.payload._cache.fetchedAt);
     }
+    if (result.payload) {
+      result.payload._cpcb = calculateCpcbAqi(result.payload.hourly || result.payload.current);
+    }
     return res.status(result.status).json(result.payload);
   } catch (err) {
     if (err instanceof RateLimitError) {
@@ -228,6 +232,9 @@ app.post("/api/air-quality/batch", async (req, res) => {
             mode: "air-quality",
             forceRefresh: false,
           });
+          if (r.payload) {
+            r.payload._cpcb = calculateCpcbAqi(r.payload.hourly || r.payload.current);
+          }
           results[st.id] = r.payload;
         } catch (err) {
           if (err instanceof RateLimitError) {
@@ -269,6 +276,9 @@ app.get("/api/aqi-dashboard", async (req, res) => {
     res.set("X-Cache", result.cacheHeader);
     if (result.payload?._cache?.fetchedAt) {
       res.set("X-Cache-Timestamp", result.payload._cache.fetchedAt);
+    }
+    if (result.payload) {
+      result.payload._cpcb = calculateCpcbAqi(result.payload.hourly || result.payload.current);
     }
     return res.status(result.status).json(result.payload);
   } catch (err) {
@@ -344,42 +354,153 @@ async function generateGeminiContent(promptText) {
   throw lastError || new Error("All Gemini models were unavailable.");
 }
 
-// 5. AI Tips Endpoint
+// 5. AI Tips Endpoint (CPCB Deterministic Telemetry + Structured Gemini Input)
 app.post("/api/ai/tips", async (req, res) => {
-  const { location = "New Delhi, Delhi", pm25 = 180, aqi = 260, category = "Poor", lifestyle = "General" } = req.body;
+  const {
+    location = "New Delhi, Delhi",
+    station = req.body.location || "New Delhi (Central)",
+    lifestyle = "General",
+    pollutants = {},
+    timestamp = new Date().toISOString(),
+    freshness = "live",
+    dataSource = "CPCB NAQI (via Open-Meteo Air Quality API)",
+  } = req.body;
+
+  const rawAqi = req.body.aqi != null ? Number(req.body.aqi) : null;
+  const cpcbInfo = getCpcbCategory(rawAqi);
+  const aqi = cpcbInfo.aqi;
+  const category = cpcbInfo.category;
+
+  const pm25Val = pollutants.pm2_5 ?? req.body.pm25 ?? null;
+  const pm10Val = pollutants.pm10 ?? null;
+  const no2Val = pollutants.nitrogen_dioxide ?? null;
+  const so2Val = pollutants.sulphur_dioxide ?? null;
+  const o3Val = pollutants.ozone ?? null;
+  const coVal = pollutants.carbon_monoxide ?? null;
+
+  const structuredContext = {
+    aqi: aqi ?? null,
+    category,
+    pollutants: {
+      pm2_5: { value: pm25Val, unit: "µg/m³", status: pm25Val != null ? "measured" : "unavailable" },
+      pm10: { value: pm10Val, unit: "µg/m³", status: pm10Val != null ? "measured" : "unavailable" },
+      nitrogen_dioxide: { value: no2Val, unit: "µg/m³", status: no2Val != null ? "measured" : "unavailable" },
+      sulphur_dioxide: { value: so2Val, unit: "µg/m³", status: so2Val != null ? "measured" : "unavailable" },
+      ozone: { value: o3Val, unit: "µg/m³", status: o3Val != null ? "measured" : "unavailable" },
+      carbon_monoxide: { value: coVal, unit: "mg/m³", status: coVal != null ? "measured" : "unavailable" },
+    },
+    station,
+    location,
+    measurementTimestamp: timestamp,
+    dataSource,
+    dataFreshnessStatus: freshness,
+  };
 
   try {
     const prompt = `You are Eco-Bot, the expert National Air Quality Assistant for India.
-The user is located in: "${location}".
-Their routine/lifestyle: "${lifestyle}".
-Current CPCB NAQI for ${location}: AQI is ${aqi} (${category}), PM2.5 is ${pm25} µg/m³.
-Provide 3 highly practical, bulleted air quality recommendations tailored specifically to ${location}'s context:
-1. Outdoor exposure, masking timing, and morning/evening precautions
-2. Indoor HEPA filtration, ventilation, and window management
-3. Sustainable low-emission transit choices relevant to ${location} (e.g. Metro, cycling, local trains, EVs)
-Keep it direct, actionable, under 140 words using India's CPCB NAQI guidelines.`;
+User routine/lifestyle context: "${lifestyle}".
+
+Here is the official DETERMINISTIC air quality data in structured JSON:
+\`\`\`json
+${JSON.stringify(structuredContext, null, 2)}
+\`\`\`
+
+MANDATORY RULES FOR ACCURACY AND RELIABILITY:
+1. Keep numeric readings, pollutant concentrations, and health categories strictly deterministic. Do NOT recalculate, adjust, re-estimate, or invent any AQI numbers.
+2. If any pollutant value is null or marked unavailable, explicitly state that it was not measured—never fabricate readings.
+3. Respect the dataFreshnessStatus: do not claim cached or stale information is live.
+4. Your sole role is to explain the pollution conditions, interpret the provided readings, and give 3 practical, bulleted recommendations tailored specifically to ${location}'s context:
+   • Outdoor exposure, masking timing (e.g. N95 respirator), and morning/evening precautions
+   • Indoor HEPA filtration, ventilation, and window management
+   • Sustainable low-emission transit choices relevant to ${location} (e.g. Metro, electric bus, cycling)
+   • Explain why each recommendation is relevant to the supplied pollutant readings.
+Keep it direct, actionable, under 150 words.`;
 
     const recommendation = await generateGeminiContent(prompt);
-    res.json({ recommendation, source: "gemini-3.5-flash", aqi, location });
+    res.json({
+      recommendation,
+      source: "gemini-3.5-flash",
+      aqi,
+      category,
+      station,
+      location,
+      timestamp,
+      dataSource,
+      freshness,
+      pollutants: structuredContext.pollutants,
+    });
   } catch (err) {
     console.error("AI Tips Error:", err.message);
-    const fallback = `• For AQI ${aqi} (${category}) in ${location}, wear an N95 respirator during peak traffic and morning smog hours.\n• Run indoor HEPA air purifiers in bedrooms and keep windows closed during high-pollution hours.\n• Choose electrified public transit (metro, local train, or electric bus) to curb roadside emissions.`;
-    res.json({ recommendation: fallback, source: "eco-bot-rule-engine", warning: err.message, aqi, location });
+    const fallback = `• For AQI ${aqi ?? "--"} (${category}) at ${station}, wear a certified N95 respirator during morning and peak traffic hours.\n• Keep windows sealed and operate indoor HEPA filtration in bedrooms.\n• Opt for electrified public transit (metro or electric bus) to minimize personal emissions exposure.`;
+    res.json({
+      recommendation: fallback,
+      source: "eco-bot-rule-engine",
+      warning: err.message,
+      aqi,
+      category,
+      station,
+      location,
+      timestamp,
+      dataSource,
+      freshness,
+      pollutants: structuredContext.pollutants,
+    });
   }
 });
 
-// 6. AI Interactive Chat Assistant
+// 6. AI Interactive Chat Assistant (CPCB Deterministic Telemetry + Structured Gemini Input)
 app.post("/api/ai/chat", async (req, res) => {
-  const { message, aqi = 260, location = "New Delhi, Delhi", history = [] } = req.body;
+  const {
+    message,
+    location = "New Delhi, Delhi",
+    station = req.body.location || "New Delhi (Central)",
+    pollutants = {},
+    timestamp = new Date().toISOString(),
+    freshness = "live",
+    dataSource = "CPCB NAQI (via Open-Meteo Air Quality API)",
+    history = [],
+  } = req.body;
 
   if (!message || typeof message !== "string") {
     return res.status(400).json({ error: "Message is required." });
   }
 
+  const rawAqi = req.body.aqi != null ? Number(req.body.aqi) : null;
+  const cpcbInfo = getCpcbCategory(rawAqi);
+  const aqi = cpcbInfo.aqi;
+  const category = cpcbInfo.category;
+
+  const structuredContext = {
+    aqi: aqi ?? null,
+    category,
+    pollutants: {
+      pm2_5: pollutants.pm2_5 ?? null,
+      pm10: pollutants.pm10 ?? null,
+      nitrogen_dioxide: pollutants.nitrogen_dioxide ?? null,
+      sulphur_dioxide: pollutants.sulphur_dioxide ?? null,
+      ozone: pollutants.ozone ?? null,
+      carbon_monoxide: pollutants.carbon_monoxide ?? null,
+    },
+    station,
+    location,
+    measurementTimestamp: timestamp,
+    dataSource,
+    dataFreshnessStatus: freshness,
+  };
+
   const systemContext = `You are "Eco-Bot", the authoritative, friendly National Air Quality AI Assistant for India.
-You provide real-time guidance across all Indian states, cities, and union territories (e.g., Delhi NCR, Mumbai, Bengaluru, Chennai, Kolkata, Hyderabad, Pune, Ahmedabad, Lucknow, Jaipur, etc.).
-Current selected location: ${location}. Live CPCB NAQI reading: ${aqi}.
-Use the official Indian CPCB National Air Quality Index (NAQI) categories (Good: 0-50, Satisfactory: 51-100, Moderate: 101-200, Poor: 201-300, Very Poor: 301-400, Severe: 401-500).
+You provide real-time guidance across all Indian states, cities, and union territories.
+
+Current Session Deterministic Telemetry:
+\`\`\`json
+${JSON.stringify(structuredContext, null, 2)}
+\`\`\`
+
+MANDATORY RELIABILITY RULES:
+1. Numeric readings, pollutant concentrations, and health categories are deterministic based on the JSON object above. Never calculate, adjust, re-estimate, or invent any AQI numbers or health thresholds.
+2. If any measurement is null, state that it is unavailable rather than guessing.
+3. Respect dataFreshnessStatus (${freshness}) and never claim cached or unavailable information is live.
+4. Your purpose is strictly to explain the conditions, interpret what the readings mean for human health, and recommend practical protective and low-emission steps.
 Provide concise, clear, and scientifically sound responses. Use bullet points where appropriate.`;
 
   try {
@@ -392,17 +513,27 @@ Provide concise, clear, and scientifically sound responses. Use bullet points wh
     conversationPrompt += `User: ${message}\nEco-Bot:`;
 
     const reply = await generateGeminiContent(conversationPrompt);
-    res.json({ reply, source: "gemini-3.5-flash", aqi, location });
+    res.json({
+      reply,
+      source: "gemini-3.5-flash",
+      aqi,
+      category,
+      station,
+      location,
+      timestamp,
+      dataSource,
+      freshness,
+    });
   } catch (err) {
     console.error("AI Chat Error:", err.message);
-    let fallbackReply = `In ${location} at current CPCB AQI ${aqi}: Ensure you wear an N95 mask outside, keep windows sealed during peak smog, and run indoor HEPA purifiers.`;
+    let fallbackReply = `In ${location} (${station}) at CPCB AQI ${aqi ?? "--"} (${category}): Wear a certified N95 respirator outdoors, seal windows during peak pollution, and run indoor HEPA purifiers.`;
     const q = message.toLowerCase();
     if (q.includes("mask") || q.includes("n95")) {
-      fallbackReply = `At CPCB AQI ${aqi} in ${location}, cloth masks cannot trap fine PM2.5. Wear a certified N95, KN95, or FFP2 respirator with a tight nose seal for outdoor transit.`;
+      fallbackReply = `At CPCB AQI ${aqi ?? 200} (${category}) in ${location}, cloth masks cannot trap fine PM2.5. Wear a certified N95, KN95, or FFP2 respirator with a tight nose seal for outdoor transit.`;
     } else if (q.includes("mumbai") || q.includes("bengaluru") || q.includes("chennai") || q.includes("kolkata")) {
       fallbackReply = `Across Indian coastal and inland cities like Mumbai, Bengaluru, and Kolkata, humidity and coastal breezes modulate air quality, but vehicular soot and construction dust require N95 protection when AQI exceeds 200.`;
     } else if (q.includes("run") || q.includes("exercise") || q.includes("jog")) {
-      fallbackReply = aqi > 150
+      fallbackReply = (aqi ?? 200) > 150
         ? `⚠️ At AQI ${aqi} in ${location}, outdoor running or vigorous cardio is discouraged. Deep breathing pulls fine particles into lung alveoli. Switch to indoor exercise.`
         : `Outdoor exercise is acceptable right now in ${location}, but sensitive individuals should monitor respiratory symptoms.`;
     } else if (q.includes("plant") || q.includes("indoor")) {
@@ -411,12 +542,28 @@ Provide concise, clear, and scientifically sound responses. Use bullet points wh
       fallbackReply = `PM2.5 represents microscopic combustion particles under 2.5 micrometers. In Indian urban corridors, vehicular exhaust, road dust, and biomass burning are major sources.`;
     }
 
-    res.json({ reply: fallbackReply, source: "eco-bot-fallback", warning: err.message, aqi, location });
+    res.json({
+      reply: fallbackReply,
+      source: "eco-bot-fallback",
+      warning: err.message,
+      aqi,
+      category,
+      station,
+      location,
+      timestamp,
+      dataSource,
+      freshness,
+    });
   }
 });
 
 const PORT = process.env.PORT || 5000;
-const isTestEnv = process.env.NODE_ENV === "test" || process.env.npm_lifecycle_event === "test" || process.argv.includes("--test");
+const isTestEnv =
+  process.env.NODE_ENV === "test" ||
+  process.env.npm_lifecycle_event === "test" ||
+  process.argv.includes("--test") ||
+  process.execArgv.includes("--test") ||
+  process.env.NODE_TEST_CONTEXT !== undefined;
 if (!isTestEnv) {
   app.listen(PORT, () => {
     console.log(`🚀 Urban Air Quality Assistant Server listening on http://localhost:${PORT}`);

@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "node --test aqiService.test.js api.test.js"
+    "test": "node --test aqiService.test.js api.test.js cpcbNaqi.test.js"
   },
   "keywords": [],
   "author": "",
