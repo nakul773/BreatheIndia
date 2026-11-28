@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sun, Shield, Home, Bike, Users, HeartPulse, Sparkles, Send, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
+import { Sun, Shield, Home, Bike, Users, HeartPulse, Sparkles, Send, RefreshCw, CheckCircle } from 'lucide-react';
 import { useLocation } from '../context/LocationContext';
 import API_BASE from '../config/api';
 
@@ -60,7 +60,7 @@ const DEFAULT_NATIONAL_TIPS = [
   },
 ];
 
-export default function Tips({ onOpenAI }) {
+export default function Tips({ onOpenAI: _onOpenAI }) {
   const { location, aqiData, currentNaqi } = useLocation();
   const [activeCategory, setActiveCategory] = useState('all');
   const [userRoutine, setUserRoutine] = useState('');

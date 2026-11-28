@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Search,
   ChevronRight,
   Snowflake,
   User,
@@ -14,7 +13,6 @@ import {
   Wind,
   MapPin,
   RefreshCw,
-  Sparkles,
   Navigation,
   CheckCircle2,
 } from 'lucide-react';
@@ -28,9 +26,8 @@ export default function Dashboard({ onOpenAI }) {
     selectedState,
     setSelectedState,
     cities,
-    allCities,
     selectLocation,
-    useBrowserGeolocation,
+    getLocationFromBrowser,
     aqiData,
     cacheInfo,
     loading,
@@ -66,7 +63,7 @@ export default function Dashboard({ onOpenAI }) {
   const handleGeoClick = async () => {
     setGeoLoading(true);
     setGeoStatus(null);
-    const res = await useBrowserGeolocation();
+    const res = await getLocationFromBrowser();
     setGeoLoading(false);
     if (res.success) {
       setGeoStatus({ type: 'success', text: 'GPS location detected in India!' });

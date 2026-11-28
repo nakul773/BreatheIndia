@@ -10,6 +10,9 @@
     "build:client": "npm run build --prefix client",
     "build:next": "next build",
     "start": "node server/index.js",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test",
     "next:dev": "next dev",
     "lint": "next lint",
     "format": "prettier --write ."

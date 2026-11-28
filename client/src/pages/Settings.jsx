@@ -10,7 +10,6 @@ export default function Settings() {
     states,
     selectedState,
     setSelectedState,
-    cities,
     allCities,
     aqiStandard,
     setAqiStandard,

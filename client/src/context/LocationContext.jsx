@@ -200,7 +200,7 @@ export const LocationProvider = ({ children }) => {
   };
 
   // Browser Geolocation Support with User Permission
-  const useBrowserGeolocation = () => {
+  const getLocationFromBrowser = () => {
     return new Promise((resolve) => {
       if (!navigator.geolocation) {
         setLocation(DEFAULT_NATIONAL_LOCATION);
@@ -238,6 +238,9 @@ export const LocationProvider = ({ children }) => {
     });
   };
 
+  // Backward-compatible alias
+  const useBrowserGeolocation = getLocationFromBrowser;
+
   // Current computed CPCB NAQI object from live data
   const currentNaqi = useMemo(() => {
     return calculateCpcbAqi(aqiData?.hourly);
@@ -260,6 +263,7 @@ export const LocationProvider = ({ children }) => {
         // Backward compatibility alias for sectors
         sectors: INDIA_CITIES,
         selectDelhiSector: selectLocation,
+        getLocationFromBrowser,
         useBrowserGeolocation,
         aqiData,
         cacheInfo,

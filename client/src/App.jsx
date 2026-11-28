@@ -8,7 +8,7 @@ import Impact from './pages/Impact';
 import Eco from './pages/Eco';
 import Settings from './pages/Settings';
 import AIAssistantModal from './components/AIAssistantModal';
-import { Bot, Sparkles } from 'lucide-react';
+import { Bot } from 'lucide-react';
 
 export default function App() {
   const [isAiOpen, setIsAiOpen] = useState(false);

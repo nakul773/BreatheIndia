@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ChartBar, Plus, Trophy, Award, TrendingUp, CheckCircle, Calendar, Trash2 } from 'lucide-react';
+import { ChartBar, Plus, Trophy, Award, TrendingUp, CheckCircle, Trash2 } from 'lucide-react';
 import DarkDropdown from '../components/DarkDropdown';
 import {
   ResponsiveContainer,

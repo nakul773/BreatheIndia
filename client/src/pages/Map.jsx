@@ -30,7 +30,7 @@ export default function Map() {
   const {
     location,
     selectLocation,
-    useBrowserGeolocation,
+    getLocationFromBrowser,
     states,
     selectedState,
     setSelectedState,
@@ -179,7 +179,7 @@ export default function Map() {
     setActiveDropdown(null);
     setGeoLoading(true);
     try {
-      const res = await useBrowserGeolocation();
+      const res = await getLocationFromBrowser();
       if (res?.success && res?.location?.lat && res?.location?.lon) {
         setMapCenter([res.location.lat, res.location.lon]);
         setMapZoom(12);

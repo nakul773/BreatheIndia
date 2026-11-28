@@ -19,12 +19,27 @@ const app = express();
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow any localhost port or requests without origin
-      if (!origin || /^http:\/\/localhost:\d+$/.test(origin)) {
-        callback(null, true);
-      } else {
-        callback(null, true);
+      // Allow requests without origin (like mobile apps, curl, server-to-server)
+      if (!origin) return callback(null, true);
+
+      // Allow localhost on any port
+      if (/^http:\/\/localhost(:\d+)?$/.test(origin) || /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) {
+        return callback(null, true);
       }
+
+      // Allow configured FRONTEND_ORIGIN (e.g. from Render dashboard)
+      const allowedOrigin = process.env.FRONTEND_ORIGIN?.trim()?.replace(/\/+$/, "");
+      if (allowedOrigin && origin.replace(/\/+$/, "") === allowedOrigin) {
+        return callback(null, true);
+      }
+
+      // Allow Vercel preview and production domains (.vercel.app)
+      if (/\.vercel\.app$/.test(origin)) {
+        return callback(null, true);
+      }
+
+      // Fallback for public API consumers
+      callback(null, true);
     },
     credentials: true,
   })
@@ -401,7 +416,13 @@ Provide concise, clear, and scientifically sound responses. Use bullet points wh
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`🚀 Urban Air Quality Assistant Server listening on http://localhost:${PORT}`);
-  console.log(`📍 Primary Location: New Delhi, Delhi (28.6491° N, 77.0549° E)`);
-});
+const isTestEnv = process.env.NODE_ENV === "test" || process.env.npm_lifecycle_event === "test" || process.argv.includes("--test");
+if (!isTestEnv) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Urban Air Quality Assistant Server listening on http://localhost:${PORT}`);
+    console.log(`📍 Primary Location: New Delhi, Delhi (28.6491° N, 77.0549° E)`);
+  });
+}
+
+export default app;
+export { app, aqiService };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Leaf, Bike, Bus, Zap, TreePine, Calculator, Check, Sparkles } from 'lucide-react';
+import { Leaf, TreePine, Calculator, Check, Sparkles } from 'lucide-react';
 import { useLocation } from '../context/LocationContext';
 
 const ECO_PLANTS = [

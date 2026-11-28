@@ -146,6 +146,7 @@ export default function AIAssistantModal({ isOpen, onClose }) {
             </button>
             <button
               onClick={onClose}
+              aria-label="Close Eco-Bot assistant"
               className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition font-bold"
             >
               <X size={20} />
@@ -227,14 +228,18 @@ export default function AIAssistantModal({ isOpen, onClose }) {
           <input
             ref={inputRef}
             type="text"
+            id="ecobot-chat-input"
+            name="ecobot-chat-input"
+            aria-label="Ask Eco-Bot about air quality, N95 masks, or precautions"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={`Ask Eco-Bot anything about Delhi's air quality...`}
+            placeholder={`Ask Eco-Bot anything about ${location.city || location.name}'s air quality...`}
             className="chatbot-input flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition border focus:outline-none shadow-inner"
           />
           <button
             type="submit"
+            aria-label="Send message to Eco-Bot"
             disabled={!input.trim() || loading}
             className="p-3 rounded-xl bg-gradient-to-r from-eco to-emerald-400 text-slate-950 font-black hover:from-ecoLight hover:to-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center shadow-lg"
           >
