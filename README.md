@@ -12,19 +12,12 @@ Air pollution is one of the most pressing health challenges in India, affecting 
 - [System Architecture](docs/SYSTEM_ARCHITECTURE.md)
 - [Technology Stack](#technology-stack)
 - [Features](#features)
-- [Installation & Setup](#installation--setup)
 - [Usage](#usage)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [AQI Methodology](docs/AQI_METHODOLOGY.md)
 - [Testing Report](docs/TESTING_REPORT.md)
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Error History & Solutions](docs/ERROR_HISTORY_AND_SOLUTIONS.md)
-- [Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
-- [Security Considerations](docs/SECURITY.md)
-- [Contributing](CONTRIBUTING.md)
-- [Future Roadmap](docs/FUTURE_ROADMAP.md)
-- [Hack2Skill Submission](docs/HACK2SKILL_SUBMISSION.md)
-- [LinkedIn Announcement](docs/LINKEDIN_POST.md)
 
 ---
 
@@ -53,31 +46,6 @@ Air pollution is one of the most pressing health challenges in India, affecting 
 - Comprehensive unit and integration tests for API routes and map rendering.
 
 ---
-
-## Installation & Setup
-1. **Prerequisites** – Node.js (>=18) and npm (or pnpm).
-2. Clone the repository:
-   ```bash
-   git clone <repo‑url>
-   cd "c:\Users\Acer\Desktop\hack 2 projects\challenge 6"
-   ```
-3. Install dependencies (frontend & backend share the same `node_modules`):
-   ```bash
-   npm install
-   ```
-4. Create a `.env` file from the example:
-   ```bash
-   cp .env.example .env
-   ```
-   Fill in the required values (see `.env.example`).
-5. Run the development servers:
-   ```bash
-   # Front‑end (Vite)
-   npm --prefix client run dev
-   # Backend (Express)
-   npm --prefix server run dev
-   ```
-
 
 ---
 
