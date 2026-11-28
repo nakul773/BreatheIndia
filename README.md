@@ -77,7 +77,7 @@ Air pollution is one of the most pressing health challenges in India, affecting 
    # Backend (Express)
    npm --prefix server run dev
    ```
-   The UI will be reachable at `http://localhost:5173` and the API at `http://localhost:3001`.
+
 
 ---
 
@@ -96,6 +96,6 @@ This project is released under the **MIT License**.
 ---
 
 ## Contact
-- **Author**: *Nakul*
-- **GitHub**: https://github.com/your‑username/breatheindia
-- **Email**: your.email@example.com
+- **Author**: Nakul
+- **GitHub**: https://github.com/nakul773/BreatheIndia
+- **Email**: n82447619@gmail.com
